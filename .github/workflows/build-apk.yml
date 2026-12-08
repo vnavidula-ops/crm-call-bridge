@@ -21,7 +21,8 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-version: '11.0'
+          cmdline-tools-version: '20.0'
+          accept-android-sdk-licenses: true
           packages: |
             platform-tools
             platforms;android-34
