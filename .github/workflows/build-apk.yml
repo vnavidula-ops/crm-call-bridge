@@ -25,46 +25,22 @@ jobs:
           unzip -q -o /tmp/cmd.zip -d "$SDK_DIR/cmdline-tools/tmp"
           mv "$SDK_DIR/cmdline-tools/tmp/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
           rm -rf "$SDK_DIR/cmdline-tools/tmp" /tmp/cmd.zip
-
-          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
           "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" \
             "platform-tools" \
             "platforms;android-34" \
             "build-tools;34.0.0"
-
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Prepare Valid Gradle Wrapper & Build Debug APK
-        run: |
-          set -e
-          mkdir -p gradle/wrapper /tmp/gradle-extract
-          cat << 'EOF' > gradle/wrapper/gradle-wrapper.properties
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.2-bin.zip
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          EOF
+      - name: Setup Gradle 8.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2'
 
-          curl -fsSL https://services.gradle.org/distributions/gradle-8.2-bin.zip -o /tmp/gradle-8.2-bin.zip
-          unzip -q -o /tmp/gradle-8.2-bin.zip -d /tmp/gradle-extract
-
-          WRAPPER_SRC="$(find /tmp/gradle-extract -name "gradle-wrapper-*.jar" | head -n 1)"
-          if [ -z "$WRAPPER_SRC" ]; then
-            echo "gradle-wrapper jar not found in distribution zip"
-            exit 1
-          fi
-          cp "$WRAPPER_SRC" gradle/wrapper/gradle-wrapper.jar
-
-          cat << 'EOF' > gradlew
-          #!/usr/bin/env sh
-          exec java -Xmx512m -jar gradle/wrapper/gradle-wrapper.jar "$@"
-          EOF
-          chmod +x gradlew
-
-          ./gradlew assembleDebug --stacktrace
+      - name: Build Debug APK
+        run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
