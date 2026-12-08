@@ -9,62 +9,62 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Prepare Writable Android SDK & Accept Licenses
-        shell: bash
+      - name: Install Android SDK cleanly
         run: |
           set -e
-          WRITABLE_SDK="$HOME/android-sdk"
-          mkdir -p "$WRITABLE_SDK"
+          SDK_DIR="$HOME/android-sdk-clean"
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmd.zip
+          unzip -q -o /tmp/cmd.zip -d "$SDK_DIR/cmdline-tools/tmp"
+          mv "$SDK_DIR/cmdline-tools/tmp/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+          rm -rf "$SDK_DIR/cmdline-tools/tmp" /tmp/cmd.zip
 
-          for SRC_SDK in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "/usr/local/lib/android/sdk"; do
-            if [ -n "$SRC_SDK" ] && [ -d "$SRC_SDK" ]; then
-              cp -rn "$SRC_SDK/." "$WRITABLE_SDK/" 2>/dev/null || true
-            fi
-          done
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
-          SDKMANAGER_BIN="$(find "$WRITABLE_SDK" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
 
-          if [ -z "$SDKMANAGER_BIN" ]; then
-            TMP_ZIP="/tmp/cmdline-tools.zip"
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
-            mkdir -p "$WRITABLE_SDK/cmdline-tools/tmp"
-            unzip -q -o "$TMP_ZIP" -d "$WRITABLE_SDK/cmdline-tools/tmp"
-            mv "$WRITABLE_SDK/cmdline-tools/tmp/cmdline-tools" "$WRITABLE_SDK/cmdline-tools/latest"
-            rm -rf "$WRITABLE_SDK/cmdline-tools/tmp" "$TMP_ZIP"
-            SDKMANAGER_BIN="$WRITABLE_SDK/cmdline-tools/latest/bin/sdkmanager"
+      - name: Ensure Gradle Wrapper Exists & Build Debug APK
+        run: |
+          set -e
+          mkdir -p gradle/wrapper
+          if [ ! -f gradle/wrapper/gradle-wrapper.properties ]; then
+            cat << 'EOF' > gradle/wrapper/gradle-wrapper.properties
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.2-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
           fi
 
-          chmod +x "$SDKMANAGER_BIN" 2>/dev/null || true
-          export ANDROID_SDK_ROOT="$WRITABLE_SDK"
-          export ANDROID_HOME="$WRITABLE_SDK"
-          export PATH="$(dirname "$SDKMANAGER_BIN"):$WRITABLE_SDK/platform-tools:$PATH"
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            curl -fsSL https://raw.githubusercontent.com/gradle/gradle/v8.2.0/gradle/wrapper/gradle-wrapper.jar -o gradle/wrapper/gradle-wrapper.jar
+          fi
 
-          echo "ANDROID_SDK_ROOT=$WRITABLE_SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$WRITABLE_SDK" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER_BIN")" >> "$GITHUB_PATH"
-          echo "$WRITABLE_SDK/platform-tools" >> "$GITHUB_PATH"
+          if [ ! -f gradlew ]; then
+            cat << 'EOF' > gradlew
+          #!/usr/bin/env sh
+          exec java -Xmx512m -jar gradle/wrapper/gradle-wrapper.jar "$@"
+          EOF
+          fi
 
-          yes | "$SDKMANAGER_BIN" --sdk_root="$WRITABLE_SDK" --licenses > /dev/null || true
-          "$SDKMANAGER_BIN" --sdk_root="$WRITABLE_SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          yes | "$SDKMANAGER_BIN" --sdk_root="$WRITABLE_SDK" --licenses > /dev/null || true
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: CRM-Call-Bridge-APK
           path: app/build/outputs/apk/debug/app-debug.apk
