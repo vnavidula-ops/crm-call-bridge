@@ -1,0 +1,28 @@
+#!/usr/bin/env sh
+
+APP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+APP_NAME="Gradle"
+APP_BASE_NAME=$(basename "$0")
+
+MAX_FD=65536
+warn () {
+    echo "$*"
+} >&2
+die () {
+    echo
+    echo "$*"
+    echo
+    exit 1
+} >&2
+
+DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
+
+EXECUTABLE="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+if [ ! -x "$EXECUTABLE" ]; then
+    # Download gradle-wrapper.jar if missing in repo
+    WRAPPER_DIR="$APP_HOME/gradle/wrapper"
+    mkdir -p "$WRAPPER_DIR"
+    curl -fsSL "https://raw.githubusercontent.com/gradle/gradle/v8.2.0/gradle/wrapper/gradle-wrapper.jar" -o "$EXECUTABLE" || die "Failed to download gradle-wrapper.jar"
+fi
+
+exec java $DEFAULT_JVM_OPTS -jar "$EXECUTABLE" "$@"
