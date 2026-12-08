@@ -18,34 +18,44 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install Android SDK & Accept Licenses
+      - name: Prepare Writable Android SDK & Accept Licenses
         shell: bash
         run: |
           set -e
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
-          mkdir -p "$SDK_ROOT"
+          WRITABLE_SDK="$HOME/android-sdk"
+          mkdir -p "$WRITABLE_SDK"
 
-          SDKMANAGER_BIN="$(find "$SDK_ROOT" /usr/local/lib/android/sdk -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          for SRC_SDK in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "/usr/local/lib/android/sdk"; do
+            if [ -n "$SRC_SDK" ] && [ -d "$SRC_SDK" ]; then
+              cp -rn "$SRC_SDK/." "$WRITABLE_SDK/" 2>/dev/null || true
+            fi
+          done
+
+          SDKMANAGER_BIN="$(find "$WRITABLE_SDK" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
 
           if [ -z "$SDKMANAGER_BIN" ]; then
             TMP_ZIP="/tmp/cmdline-tools.zip"
             curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
-            mkdir -p "$SDK_ROOT/cmdline-tools/tmp"
-            unzip -q -o "$TMP_ZIP" -d "$SDK_ROOT/cmdline-tools/tmp"
-            mv "$SDK_ROOT/cmdline-tools/tmp/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
-            rm -rf "$SDK_ROOT/cmdline-tools/tmp" "$TMP_ZIP"
-            SDKMANAGER_BIN="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            mkdir -p "$WRITABLE_SDK/cmdline-tools/tmp"
+            unzip -q -o "$TMP_ZIP" -d "$WRITABLE_SDK/cmdline-tools/tmp"
+            mv "$WRITABLE_SDK/cmdline-tools/tmp/cmdline-tools" "$WRITABLE_SDK/cmdline-tools/latest"
+            rm -rf "$WRITABLE_SDK/cmdline-tools/tmp" "$TMP_ZIP"
+            SDKMANAGER_BIN="$WRITABLE_SDK/cmdline-tools/latest/bin/sdkmanager"
           fi
 
-          chmod +x "$SDKMANAGER_BIN"
-          export PATH="$(dirname "$SDKMANAGER_BIN"):$SDK_ROOT/platform-tools:$PATH"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER_BIN")" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          chmod +x "$SDKMANAGER_BIN" 2>/dev/null || true
+          export ANDROID_SDK_ROOT="$WRITABLE_SDK"
+          export ANDROID_HOME="$WRITABLE_SDK"
+          export PATH="$(dirname "$SDKMANAGER_BIN"):$WRITABLE_SDK/platform-tools:$PATH"
 
-          yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
-          "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          echo "ANDROID_SDK_ROOT=$WRITABLE_SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$WRITABLE_SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER_BIN")" >> "$GITHUB_PATH"
+          echo "$WRITABLE_SDK/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER_BIN" --sdk_root="$WRITABLE_SDK" --licenses > /dev/null || true
+          "$SDKMANAGER_BIN" --sdk_root="$WRITABLE_SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          yes | "$SDKMANAGER_BIN" --sdk_root="$WRITABLE_SDK" --licenses > /dev/null || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
