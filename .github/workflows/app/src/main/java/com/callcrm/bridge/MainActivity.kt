@@ -11,7 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
 
     // TODO: oyage CRM eke URL eka methanata damanna
-    private val crmUrl = "https://YOUR-CRM-URL-HERE"
+    private val crmUrl = "https://call-and-visit-crm.web.app/"
 
     private lateinit var webView: WebView
 
